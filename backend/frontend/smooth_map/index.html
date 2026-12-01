@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0e1827; --surface: #111d2e; --surface-2: #152337; --border: #26384f;
+    --text: #f1f6fd; --muted: #8ca3bd; --cyan: #38bdf8; --green: #34d399;
+    --amber: #f2b35d; --red: #ef7777;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--text); font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+  .shell { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); }
+  .map-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px 11px; border-bottom: 1px solid var(--border); background: #111c2c; }
+  .title { font-size: 13px; font-weight: 680; letter-spacing: -.1px; }
+  .title span { margin-left: 8px; color: #7f96b2; font-size: 9px; letter-spacing: 1px; font-weight: 560; }
+  .head-right { display: flex; align-items: center; gap: 10px; }
+  .live { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #77d8b6; }
+  .live i { width: 5px; height: 5px; border-radius: 50%; background: #40d0a0; box-shadow: 0 0 0 4px rgba(64,208,160,.08); }
+  .clock { font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; color: #b9ccdf; padding: 4px 7px; border: 1px solid #2b4059; border-radius: 5px; background: #0c1726; }
+  .canvas { position: relative; background: #0d1929; height: 405px; }
+  .canvas svg { display: block; width: 100%; height: 100%; }
+  .floor { position: absolute; left: 13px; top: 11px; display: flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid #2b4058; border-radius: 5px; background: #111f31; color: #8fa9c3; font-size: 8px; letter-spacing: .85px; }
+  .floor b { color: #d5e7f6; font-weight: 600; }
+  .counters { position: absolute; right: 13px; top: 11px; display: flex; gap: 5px; }
+  .counter { min-width: 33px; text-align: center; font-size: 8px; line-height: 1.2; color: #90a8c1; background: #111f31; border: 1px solid #2b4058; padding: 5px 6px; border-radius: 5px; }
+  .counter b { display: block; font-size: 10px; color: #d9e9f8; margin-bottom: 2px; }
+  .counter.alert { color: #f2b0aa; border-color: #59383e; }
+  .counter.alert b { color: #f5bdba; }
+  .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 15px; padding: 9px 15px; border-top: 1px solid var(--border); background: #111c2b; font-size: 9px; color: #8ca3bd; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { display: inline-block; width: 15px; height: 2px; border-radius: 2px; background: #38bdf8; }
+  .legend i.quiet { background: #557297; } .legend i.blocked { background: repeating-linear-gradient(90deg,#ef7777 0 4px,transparent 4px 7px); }
+  .legend b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 2px solid #f2b35d; }
+  .legend b.destination { border-color: #34d399; } .legend b.robot { border-color: #38bdf8; background: #38bdf8; }
+  .robot-reading { display: flex; align-items: center; gap: 9px; padding: 10px 15px; border-top: 1px solid #213248; background: #101d2e; min-height: 47px; }
+  #reading { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: stretch; gap: 0; width: 100%; min-width: 0; min-height: 47px; padding: 0; border: 0; background: #101d2e; }
+  #reading > .robot-reading { min-width: 0; }
+  .robot-reading .beacon { width: 23px; height: 23px; border: 1px solid #2f6680; border-radius: 6px; background: #153347; color: #77d4f4; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; font-size: 10px; font-weight: 750; }
+  .reading-copy { min-width: 0; flex: 1; }
+  .reading-copy strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; font-weight: 600; color: #d7e7f5; }
+  .reading-copy small { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 8.5px; color: #7f9ab8; }
+  .reading-meta { display: flex; align-items: center; gap: 11px; flex: 0 0 auto; font-size: 8.5px; color: #93aec9; }
+  .reading-meta strong { color: #d9ecfa; font-weight: 560; }
+  .reading-meta .state { color: #69d5f4; }
+  .reading-meta .battery { color: #7fe1b9; }
+  .reading-meta .battery.low { color: #f2b35d; }
+  .empty-reading { font-size: 10px; color: #7d95af; }
+  .route-dot { width: 4px; height: 4px; border-radius: 50%; background: #38bdf8; }
+  @keyframes pulse { 0% { opacity: .6; transform: scale(1); } 75%,100% { opacity: 0; transform: scale(2.6); } }
+  .pulse-ring { animation: pulse 2s ease-out infinite; transform-origin: center; }
+  .corridor-hit { cursor: pointer; }
+  .corridor-hit:hover + .corridor-label { fill: #f1f7ff; }
+  @media (max-width: 620px) {
+    .canvas { height: 335px; } .legend { gap: 6px 11px; font-size: 8px; padding: 8px 11px; }
+    .robot-reading { padding: 8px 11px; } .reading-meta { gap: 7px; font-size: 8px; }
+    .reading-meta .distance { display: none; } .clock { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="map-head">
+    <div class="title">Hospital environment <span>LIVE OPERATIONS</span></div>
+    <div class="head-right"><div class="live"><i></i>Live</div><div class="clock" id="clock">00:00</div></div>
+  </div>
+  <div class="canvas">
+    <svg id="map" viewBox="-14 -43 134 86" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live hospital department network and moving robot">
+      <defs>
+        <pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M 5 0 L 0 0 0 5" fill="none" stroke="#24374c" stroke-width=".18"/></pattern>
+        <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.6" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.3" flood-color="#020b17" flood-opacity=".75"/></filter>
+      </defs>
+      <rect id="map-background" x="-14" y="-43" width="134" height="86" fill="url(#grid)" opacity=".62"/>
+      <g id="corridors"></g>
+      <g id="routes"></g>
+      <g id="departments"></g>
+      <g id="robots"></g>
+    </svg>
+    <div class="floor"><span>◈</span>GROUND FLOOR <b>01</b></div>
+    <div class="counters">
+      <div class="counter"><b id="pending">0</b>QUEUE</div>
+      <div class="counter"><b id="active">0</b>ACTIVE</div>
+      <div class="counter"><b id="completed">0</b>DONE</div>
+      <div class="counter" id="blocked-box"><b id="blocked">0</b>BLOCKED</div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i class="quiet"></i>Quiet corridor</span><span><i style="background:#f2b35d"></i>Busy corridor</span><span><i style="background:#38bdf8"></i>Reserved corridor</span><span><i class="blocked"></i>Blocked</span><span><i></i>Planned route</span><span><b></b>Pickup</span><span><b class="destination"></b>Destination</span><span><b class="robot"></b>Robot</span>
+  </div>
+  <div id="reading" class="robot-reading"><div class="empty-reading">Waiting for robot telemetry…</div></div>
+</div>
+<script>
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const root = document.getElementById("map");
+  const corridorLayer = document.getElementById("corridors");
+  const routeLayer = document.getElementById("routes");
+  const departmentLayer = document.getElementById("departments");
+  const robotLayer = document.getElementById("robots");
+  const reading = document.getElementById("reading");
+  let currentRun = null;
+  let lastSequence = -1;
+  let graphKey = "";
+  let lastPaint = 0;
+  const robots = new Map();
+  let framePending = false;
+  let savedVisuals = {};
+  let lastSavedAt = 0;
+  const MOTION_PREFIX = "roboclem-visual-position:";
+
+  function restoreVisuals(runId) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(MOTION_PREFIX + runId) || "null");
+      return saved && Date.now() - saved.at < 5000 ? saved.positions || {} : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  function rememberVisuals(now) {
+    if (!currentRun || now - lastSavedAt < 50 || robots.size === 0) return;
+    lastSavedAt = now;
+    const positions = {};
+    for (const [id, entry] of robots) positions[id] = entry.display;
+    try {
+      sessionStorage.setItem(MOTION_PREFIX + currentRun,
+        JSON.stringify({ at: Date.now(), positions }));
+    } catch (_) {
+      // Motion still works if the browser blocks storage.
+    }
+  }
+
+  function sendMessage(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*");
+  }
+  function setFrameHeight(height) { sendMessage("streamlit:setFrameHeight", { height }); }
+  function ready() { sendMessage("streamlit:componentReady", { apiVersion: 1 }); }
+  function node(tag, attrs, parent) {
+    const element = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => element.setAttribute(key, String(value)));
+    if (parent) parent.appendChild(element);
+    return element;
+  }
+  function text(parent, x, y, value, attrs) {
+    const element = node("text", Object.assign({ x, y, fill: "#bcd0e4", "font-size": 3.1, "font-family": "Inter, sans-serif" }, attrs || {}), parent);
+    element.textContent = value;
+    return element;
+  }
+  function shortName(name) { return name === "Emergency Department" ? "Emergency" : name === "Medical Storage" ? "Medical Storage" : name; }
+  function corridorColor(level, blocked, occupiedBy) {
+    if (blocked) return "#dc6b6b";
+    if (occupiedBy) return "#38bdf8";
+    if (level >= .6) return "#d18e4e";
+    if (level >= .35) return "#b59162";
+    return "#4f6f92";
+  }
+  function clockText(seconds) {
+    seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+  }
+  function coordinates(route) {
+    const points = [];
+    for (const point of route || []) {
+      if (!Array.isArray(point) || point.length < 2) continue;
+      const next = { x: Number(point[0]), y: -Number(point[1]) };
+      if (!Number.isFinite(next.x) || !Number.isFinite(next.y)) continue;
+      const previous = points[points.length - 1];
+      if (!previous || Math.hypot(previous.x - next.x, previous.y - next.y) > .01) points.push(next);
+    }
+    return points;
+  }
+  function segmentFromSnapshot(segment, robot) {
+    if (!segment || !Array.isArray(segment.start) || !Array.isArray(segment.end)) return null;
+    const start = { x: Number(segment.start[0]), y: -Number(segment.start[1]) };
+    const end = { x: Number(segment.end[0]), y: -Number(segment.end[1]) };
+    const length = Number(segment.length);
+    if (![start.x, start.y, end.x, end.y, length].every(Number.isFinite) || length <= 0) return null;
+    const progress = Math.max(0, Math.min(length, Number(segment.progress) || 0));
+    return {
+      key: `${robot.task_id ?? "dock"}:${segment.start.join(",")}:${segment.end.join(",")}:${length}:${Boolean(robot.retreating)}`,
+      start, end, length, progress,
+    };
+  }
+  function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function projectedProgress(segment, position) {
+    const dx = segment.end.x - segment.start.x, dy = segment.end.y - segment.start.y;
+    const chordSquared = dx * dx + dy * dy;
+    if (chordSquared < .0001) return 0;
+    const fraction = ((position.x - segment.start.x) * dx + (position.y - segment.start.y) * dy) / chordSquared;
+    return Math.max(0, Math.min(segment.length, fraction * segment.length));
+  }
+  function fitMapToDepartments(departments) {
+    // Keep the familiar default-floor framing, but expand it when the operator
+    // adds departments outside that footprint so neither nodes nor long edges
+    // are clipped by the SVG's viewBox.
+    const padding = 14;
+    let minX = -14, maxX = 120, minY = -43, maxY = 43;
+    for (const department of departments || []) {
+      const x = Number(department.x), y = -Number(department.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      minX = Math.min(minX, x - padding);
+      maxX = Math.max(maxX, x + padding);
+      minY = Math.min(minY, y - padding);
+      maxY = Math.max(maxY, y + padding);
+    }
+    const width = Math.max(134, maxX - minX);
+    const height = Math.max(86, maxY - minY);
+    root.setAttribute("viewBox", `${minX} ${minY} ${width} ${height}`);
+    const background = document.getElementById("map-background");
+    if (background) {
+      background.setAttribute("x", String(minX));
+      background.setAttribute("y", String(minY));
+      background.setAttribute("width", String(width));
+      background.setAttribute("height", String(height));
+    }
+  }
+  function renderGraph(data) {
+    fitMapToDepartments(data.departments);
+    corridorLayer.replaceChildren();
+    departmentLayer.replaceChildren();
+    for (const corridor of data.corridors) {
+      const y0 = -corridor.y0, y1 = -corridor.y1;
+      const base = node("line", { x1: corridor.x0, y1: y0, x2: corridor.x1, y2: y1, stroke: "#243a51", "stroke-width": 6.2, "stroke-linecap": "round" }, corridorLayer);
+      base.setAttribute("opacity", ".65");
+      const line = node("line", { x1: corridor.x0, y1: y0, x2: corridor.x1, y2: y1, stroke: corridorColor(corridor.congestion, corridor.blocked, corridor.occupied_by), "stroke-width": corridor.blocked ? 2.2 : corridor.occupied_by ? 3.6 : 2.7, "stroke-linecap": "round", "stroke-dasharray": corridor.blocked ? "3.2 2.6" : "none" }, corridorLayer);
+      const title = node("title", {}, line);
+      title.textContent = corridor.a + " ↔ " + corridor.b + " · " + corridor.distance + " m · " + Math.round(corridor.congestion * 100) + "% congestion" + (corridor.blocked ? " · BLOCKED" : "") + (corridor.occupied_by ? " · reserved by " + corridor.occupied_by : "");
+      const mx = (corridor.x0 + corridor.x1) / 2, my = (y0 + y1) / 2;
+      const labelGroup = node("g", { transform: "translate(" + (mx - 8.1) + " " + (my - 2.3) +")" }, corridorLayer);
+      node("rect", { width: 16.2, height: 4.6, rx: 1.1, fill: corridor.blocked ? "#3a2028" : "#122033", stroke: corridor.blocked ? "#6b3a42" : "#293e56", "stroke-width": .2 }, labelGroup);
+      const count = text(labelGroup, 8.1, 3.05, corridor.blocked ? "BLOCKED" : Math.round(corridor.distance) + " m · " + Math.round(corridor.congestion * 100) + "%", { "text-anchor": "middle", fill: corridor.blocked ? "#efa09a" : "#91a9c2", "font-size": 2.35, "font-weight": "500" });
+      if (corridor.blocked) {
+        node("circle", { cx: corridor.x1, cy: y1, r: 2.8, fill: "#0d1929", stroke: "#e87872", "stroke-width": 1 }, corridorLayer);
+        text(corridorLayer, corridor.x1, y1 + 1.05, "×", { "text-anchor": "middle", fill: "#f29a94", "font-size": 3.8, "font-weight": "700" });
+      }
+    }
+    for (const department of data.departments) {
+      const y = -department.y;
+      const group = node("g", { transform: "translate(" + department.x + " " + y + ")", role: "img" }, departmentLayer);
+      const ringColor = department.pickup ? "#f2b35d" : department.dropoff ? "#34d399" : "#7189a6";
+      node("circle", { r: 5.7, fill: "#112034", stroke: "#2a4058", "stroke-width": .55 }, group);
+      node("circle", { r: 4.4, fill: "#172b40", stroke: ringColor, "stroke-width": department.pickup || department.dropoff ? 1.25 : .8 }, group);
+      const glyph = department.home ? "⌂" : department.name === "Pharmacy" ? "+" : department.name === "Laboratory" ? "◌" : department.name === "Emergency Department" ? "!" : department.name === "Medical Storage" ? "▦" : "•";
+      text(group, 0, 1.4, glyph, { "text-anchor": "middle", fill: department.pickup ? "#f7c983" : department.dropoff ? "#79e0b8" : "#c7d9e9", "font-size": 4.2, "font-weight": "600" });
+      const label = text(group, 0, 9.2, shortName(department.name), { "text-anchor": "middle", fill: "#d4e2f0", "font-size": 3.05, "font-weight": "560" });
+      const title = node("title", {}, group);
+      title.textContent = department.name + (department.pickup ? " · pickup" : department.dropoff ? " · destination" : "") + " · waiting requests: " + department.waiting;
+      if (department.waiting > 0 && !department.pickup && !department.dropoff) {
+        const badge = node("g", { transform: "translate(6.3 -5.7)" }, group);
+        node("circle", { r: 1.55, fill: "#e9b45f" }, badge);
+        text(badge, 0, 1.25, String(department.waiting), { "text-anchor": "middle", fill: "#1d2633", "font-size": 2.2, "font-weight": "750" });
+      }
+    }
+  }
+  function ensureRobot(id, readingRobot) {
+    if (robots.has(id)) return robots.get(id);
+    const server = { x: Number(readingRobot.x) || 0, y: -Number(readingRobot.y) || 0 };
+    const stored = savedVisuals[id];
+    const display = stored && Number.isFinite(stored.x) && Number.isFinite(stored.y)
+      && distance(stored, server) < 15 ? { x: stored.x, y: stored.y } : server;
+    const group = node("g", { id: "robot-" + id, "pointer-events": "none" }, robotLayer);
+    const pulse = node("circle", { class: "pulse-ring", r: 3.6, fill: "none", stroke: "#57cdf2", "stroke-width": .8, opacity: .6 }, group);
+    const halo = node("circle", { r: 3.7, fill: "#38bdf8", opacity: .12, filter: "url(#glow)" }, group);
+    const marker = node("g", { filter: "url(#shadow)" }, group);
+    node("rect", { x: -2.45, y: -2.45, width: 4.9, height: 4.9, rx: 1.3, fill: "#133c52", stroke: "#7de1ff", "stroke-width": .72 }, marker);
+    node("circle", { cx: -.85, cy: -.45, r: .43, fill: "#d8f7ff" }, marker);
+    node("circle", { cx: .9, cy: -.45, r: .43, fill: "#d8f7ff" }, marker);
+    node("path", { d: "M -1.1 1 L 1.1 1", stroke: "#a4eaff", "stroke-width": .48, "stroke-linecap": "round" }, marker);
+    const label = text(group, 3.6, 1.1, id, { fill: "#e7f7ff", "font-size": 2.7, "font-weight": "650" });
+    const entry = {
+      group, pulse, halo, marker, label,
+      display,
+      route: [], segments: [], segmentKey: null,
+      speed: 0, moving: false,
+    };
+    group.setAttribute("transform", "translate(" + entry.display.x + " " + entry.display.y + ")");
+    robots.set(id, entry);
+    return entry;
+  }
+  function robotPath(entry) {
+    const points = [entry.display].concat(entry.route);
+    const kept = [];
+    for (const point of points) {
+      const previous = kept[kept.length - 1];
+      if (!previous || Math.hypot(previous.x - point.x, previous.y - point.y) > .02) kept.push(point);
+    }
+    if (kept.length < 2) return "";
+    return kept.map((point, index) => (index ? "L" : "M") + point.x.toFixed(2) + " " + point.y.toFixed(2)).join(" ");
+  }
+  function renderRobots(data) {
+    const seen = new Set();
+    for (const robot of data.robots) {
+      seen.add(robot.id);
+      const entry = ensureRobot(robot.id, robot);
+      const server = { x: Number(robot.x), y: -Number(robot.y) };
+      entry.route = coordinates(robot.route).slice(1);
+      entry.speed = Number(robot.speed) || 0; // metres per real second; identical on every corridor
+      const segment = segmentFromSnapshot(robot.segment, robot);
+      if (segment) {
+        if (segment.key !== entry.segmentKey) {
+          // The backend's current edge is authoritative. Do not animate a stale
+          // queue of already-released corridors: another robot may now own one.
+          entry.segments = [segment];
+          entry.display = server;
+          entry.segmentKey = segment.key;
+        } else if (entry.segments.length) {
+          const current = entry.segments[0];
+          const serverProgress = projectedProgress(segment, server);
+          // Correct accumulated browser/server drift without adding future
+          // segments that could visually overlap another robot's reservation.
+          if (Math.abs(current.progress - serverProgress) > 1.0) {
+            current.progress = serverProgress;
+            entry.display = server;
+          }
+        } else {
+          entry.segments = [segment];
+          entry.display = server;
+          entry.segmentKey = segment.key;
+        }
+      } else {
+        // A robot at a node has no corridor to animate. Clear any old segment
+        // immediately instead of letting it coast through a newly reserved edge.
+        entry.segments = [];
+        entry.display = server;
+        entry.segmentKey = null;
+      }
+      entry.moving = Boolean(data.running) && !Boolean(robot.stopped) && Boolean(robot.moving) && Boolean(segment);
+      entry.label.textContent = robot.id + (robot.stopped ? " · STOP" : "");
+      entry.label.setAttribute("fill", robot.stopped ? "#f4c982" : "#e7f7ff");
+      entry.halo.setAttribute("fill", robot.stopped ? "#f2b35d" : "#38bdf8");
+      entry.marker.querySelector("rect").setAttribute("stroke", robot.stopped ? "#f3c47b" : robot.retreating ? "#f7a381" : "#7de1ff");
+      const title = entry.group.querySelector("title") || node("title", {}, entry.group);
+      title.textContent = robot.id + " · " + robot.status + "\n" + robot.position_text + "\n" + robot.task;
+      entry.reading = robot;
+      framePath(entry);
+    }
+    for (const [id, entry] of robots) if (!seen.has(id)) { entry.group.remove(); robots.delete(id); }
+    renderReading(data.robots);
+  }
+  function renderReading(readings) {
+    if (!readings.length) { reading.innerHTML = '<div class="empty-reading">Waiting for robot telemetry…</div>'; return; }
+    reading.innerHTML = "";
+    for (const robot of readings) {
+      const row = document.createElement("div");
+      row.className = "robot-reading";
+      row.style.padding = "8px 12px";
+      row.style.border = "0";
+      row.style.borderTop = "1px solid #213248";
+      row.style.background = "transparent";
+      row.style.minHeight = "47px";
+      row.innerHTML = '<div class="beacon">R</div><div class="reading-copy"><strong></strong><small></small></div><div class="reading-meta"><span class="route-dot"></span><span class="state"></span><span class="distance"></span><span class="battery"></span></div>';
+      row.querySelector(".beacon").textContent = robot.id;
+      row.querySelector("strong").textContent = robot.task;
+      row.querySelector("small").textContent = robot.position_text + " · heading to " + robot.target;
+      row.querySelector(".state").textContent = robot.status;
+      row.querySelector(".distance").innerHTML = "<strong>" + robot.progress + "%</strong> leg";
+      const battery = row.querySelector(".battery");
+      battery.textContent = (robot.state === "Charging at dock" ? "Charging " : "") + Math.round(robot.battery_percent) + "% batt";
+      battery.classList.toggle("low", robot.battery_percent <= 30);
+      if (robot.stopped) row.querySelector(".state").style.color = "#efbd78";
+      reading.appendChild(row);
+    }
+  }
+  function updateHUD(data) {
+    document.getElementById("clock").textContent = clockText(data.clock);
+    document.getElementById("pending").textContent = data.pending;
+    document.getElementById("active").textContent = data.active;
+    document.getElementById("completed").textContent = data.completed;
+    document.getElementById("blocked").textContent = data.blocked;
+    document.getElementById("blocked-box").classList.toggle("alert", data.blocked > 0);
+  }
+  function onSnapshot(data) {
+    if (!data) return;
+    const runId = String(data.run_id ?? "default");
+    if (runId !== currentRun) {
+      currentRun = runId;
+      savedVisuals = restoreVisuals(runId);
+      lastSequence = -1;
+      graphKey = "";
+      robots.clear();
+      robotLayer.replaceChildren();
+      routeLayer.replaceChildren();
+      lastPaint = 0;
+    }
+    const sequence = Number(data.sequence ?? data.clock ?? 0);
+    if (!Number.isFinite(sequence) || sequence < lastSequence) return;
+    lastSequence = sequence;
+    try {
+      const key = JSON.stringify([data.signature, data.corridors,
+        data.departments.map(d => [d.name, d.pickup, d.dropoff, d.waiting])]);
+      if (key !== graphKey) { renderGraph(data); graphKey = key; }
+      renderRobots(data);
+      updateHUD(data);
+      scheduleFrame();
+    } catch (error) {
+      console.warn("Map telemetry ignored:", error);
+    }
+  }
+  function framePath(entry) {
+    const path = robotPath(entry);
+    let line = entry.line;
+    if (!line) {
+      const glow = node("path", { fill: "none", stroke: "#38bdf8", "stroke-width": 5.2, opacity: .13, "stroke-linecap": "round", "pointer-events": "none" }, routeLayer);
+      line = node("path", { fill: "none", stroke: "#38bdf8", "stroke-width": 2.25, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: .92, "pointer-events": "none" }, routeLayer);
+      entry.line = line; entry.glow = glow;
+    }
+    // Avoid inserting SVG elements into the DOM on every animation frame.
+    if (path !== entry.lastPath) {
+      entry.line.setAttribute("d", path);
+      entry.glow.setAttribute("d", path);
+      entry.lastPath = path;
+    }
+  }
+  function scheduleFrame() {
+    if (!framePending && !document.hidden) {
+      framePending = true;
+      requestAnimationFrame(animate);
+    }
+  }
+  function animate(now) {
+    framePending = false;
+    try {
+      if (!lastPaint) lastPaint = now;
+      const dt = Math.min(.05, Math.max(0, (now - lastPaint) / 1000));
+      lastPaint = now;
+      for (const entry of robots.values()) {
+        if (!entry.group || !entry.group.isConnected) continue;
+        let advanced = false;
+        let remaining = entry.moving ? entry.speed * dt : 0;
+        while (remaining > 0 && entry.segments.length) {
+          const segment = entry.segments[0];
+          const step = Math.min(remaining, segment.length - segment.progress);
+          segment.progress += step;
+          remaining -= step;
+          const fraction = Math.min(1, segment.progress / segment.length);
+          entry.display.x = segment.start.x + (segment.end.x - segment.start.x) * fraction;
+          entry.display.y = segment.start.y + (segment.end.y - segment.start.y) * fraction;
+          advanced = true;
+          if (segment.progress >= segment.length - .00001) entry.segments.shift();
+          if (step <= 0) break;
+        }
+        if (advanced) {
+          entry.group.setAttribute("transform", "translate(" + entry.display.x.toFixed(3) + " " + entry.display.y.toFixed(3) + ")");
+          framePath(entry);
+        }
+      }
+    } catch (error) {
+      console.warn("Smooth map frame skipped:", error && error.message ? error.message : error);
+    } finally {
+      rememberVisuals(now);
+      scheduleFrame();
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    lastPaint = 0;
+    if (!document.hidden) scheduleFrame();
+  });
+  window.addEventListener("message", event => {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    onSnapshot(event.data.args && event.data.args.data);
+  });
+  window.addEventListener("load", () => setTimeout(() => setFrameHeight(545), 0));
+  ready();
+</script>
+</body>
+</html>

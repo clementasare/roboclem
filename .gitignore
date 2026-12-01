@@ -1,0 +1,22 @@
+# Python virtual environments and generated files
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Secrets and local environment variables
+.env
+.env.*
+.env.example
+.streamlit/config.toml
+
+# Local databases and SQLite sidecar files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Personal editor settings
+.vscode/
+
