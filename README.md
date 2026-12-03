@@ -61,7 +61,7 @@ I created this project as a way to practise what I have been learning. It is not
 | Task scheduling | Priority is balanced against time spent waiting. FIFO is available as a baseline. |
 | Dynamic environment | Corridors can be blocked or reopened during operation during which the proposed configuration can replan. |
 | Fleet coordination | Corridors have single capacity and queued robots take turns entering them. |
-| Energy management | A simple Wh-per-metre energy model budgets the the robots planned mission, service draws, return to dock and reserve. |
+| Energy management | A simple Wh-per-metre energy model budgets the robots planned mission, service draws, return to dock and reserve. |
 | Experiment design | Seeded workloads support repeatable comparisons between scheduling and routing policies. |
 | Telemetry | Task events, routes, movement, disruptions and replans can be reviewed and stored. |
 
@@ -153,7 +153,7 @@ Each new delivery request randomizes the shared traffic snapshot. Between one an
 
 The default battery model uses 500 Wh capacity, 1 Wh per metre of movement, 2 Wh per loading or unloading operation, a 15% return reserve, a 30% low-battery threshold and linear charging at 12.5 Wh/s. These are illustrative parameters, not hardware measurements. Before dispatch, the simulator checks the planned pickup, delivery and return routes, service draws and reserve.
 
-A corridor is an undirected, single-capacity resource. A robot that finds it occupied waits at its department. Robots tha are waiting take turns in FIFO order. Junction conflict handling and physical collision avoidance are not implemented in this project.
+A corridor is an undirected, single-capacity resource. A robot that finds it occupied waits at its department. Robots that are waiting take turns in FIFO order. Junction conflict handling and physical collision avoidance are not implemented in this project.
 
 ## Tests and experiments
 
